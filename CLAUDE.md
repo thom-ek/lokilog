@@ -40,6 +40,7 @@ docker compose -f dev/docker-compose.yml up -d   # Loki :3100, Grafana :3000 (ad
 - Global shortcuts in `+page.svelte` skip events with `defaultPrevented`, so CodeMirror keymaps (Enter, ⌘F) win when an editor is focused.
 - Crate versions: `reqwest` 0.13 (feature `rustls`, not `rustls-tls`), `keyring` 3 (v4 has a different API).
 - Releases: a `vX.Y.Z` tag runs `.github/workflows/release.yml` (universal signed + notarized dmg, GitHub release, Homebrew cask in `thom-ek/homebrew-tap`; Windows/winget behind repo variable `ENABLE_WINDOWS_RELEASE`). The app version lives in `package.json` (`tauri.conf.json` points to it) and must match `Cargo.toml`. Setup and store plans: `docs/RELEASING.md`.
+- `src-tauri/tauri.windows.conf.json` overrides `publisher`/`copyright` with ASCII "Muszynski": WiX 3 (MSI) uses code page 1252, which has no `ń`, and fails with `LGHT0311`. Keep Windows bundle strings within cp1252.
 - Never commit signing material or personal identities (certs, `.p8`, Team ID) — locally in `.env.local`, in CI as secrets of the `release` environment.
 - App icons are generated from `src-tauri/icons/app-icon.svg`: `npx tauri icon src-tauri/icons/app-icon.svg`, then delete the generated `android/` and `ios/` dirs (desktop only).
 - Use `$lib/...` imports; CSS variables for colors live in `src/app.css` (light + dark).
