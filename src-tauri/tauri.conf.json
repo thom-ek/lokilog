@@ -31,8 +31,8 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "publisher": "Tomasz Muszyński",
-    "copyright": "Copyright © 2026 Tomasz Muszyński. MIT License.",
+    "publisher": "UnionNet",
+    "copyright": "Copyright © 2026 UnionNet Tomasz Muszyński. MIT License.",
     "category": "DeveloperTool",
     "shortDescription": "Desktop log viewer for Grafana Loki",
     "longDescription": "LokiLog is a desktop log viewer for Grafana Loki: a table and text view of log lines, a query builder and LogQL editor with completion, a volume histogram, saved filters and connections directly to Loki or through Grafana.",
