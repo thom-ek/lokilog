@@ -25,6 +25,7 @@ pub enum Error {
     #[error("the query is empty")]
     EmptyQuery,
     #[error("menu error: {0}")]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // the app menu is macOS-only
     Menu(String),
 }
 

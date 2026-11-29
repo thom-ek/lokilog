@@ -72,6 +72,7 @@ impl Default for MenuLabels {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // the app menu is macOS-only
 pub fn build<R: Runtime>(app: &AppHandle<R>, l: &MenuLabels) -> tauri::Result<Menu<R>> {
     let settings = MenuItemBuilder::with_id(SETTINGS, &l.settings).accelerator("CmdOrCtrl+,").build(app)?;
     let connections = MenuItemBuilder::with_id(CONNECTIONS, &l.connections).accelerator("CmdOrCtrl+K").build(app)?;
