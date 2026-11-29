@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "publisher": "Tomasz Muszynski",
-    "copyright": "Copyright © 2026 Tomasz Muszynski. MIT License."
+    "copyright": "Copyright © 2026 UnionNet Tomasz Muszynski. MIT License."
   }
 }
