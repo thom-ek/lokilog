@@ -4,8 +4,8 @@
   import { EditorView, keymap, placeholder } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-  import { t } from "$lib/i18n/index.svelte";
-  import { logqlAutocomplete, logqlHighlight, logqlLanguage, type CompletionSources } from "$lib/logql/language";
+  import { t } from "#lib/i18n/index.svelte.ts";
+  import { logqlAutocomplete, logqlHighlight, logqlLanguage, type CompletionSources } from "#lib/logql/language.ts";
 
   interface Props {
     value: string;

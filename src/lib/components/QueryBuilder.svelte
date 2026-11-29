@@ -6,8 +6,8 @@
     toLogQL,
     type BuilderModel,
     type ParserKind,
-  } from "$lib/logql/builder";
-  import { t, type MessageKey } from "$lib/i18n/index.svelte";
+  } from "#lib/logql/builder.ts";
+  import { t, type MessageKey } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     model: BuilderModel;

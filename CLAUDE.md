@@ -43,4 +43,4 @@ docker compose -f dev/docker-compose.yml up -d   # Loki :3100, Grafana :3000 (ad
 - `src-tauri/tauri.windows.conf.json` overrides `copyright` with ASCII "Muszynski": WiX 3 (MSI) uses code page 1252, which has no `ń`, and fails with `LGHT0311`. Keep Windows bundle strings (including `publisher`, currently "UnionNet") within cp1252.
 - Never commit signing material or personal identities (certs, `.p8`, Team ID) — locally in `.env.local`, in CI as secrets of the `release` environment.
 - App icons are generated from `src-tauri/icons/app-icon.svg`: `npx tauri icon src-tauri/icons/app-icon.svg`, then delete the generated `android/` and `ios/` dirs (desktop only).
-- Use `$lib/...` imports; CSS variables for colors live in `src/app.css` (light + dark).
+- Use `#lib/...` imports (subpath imports in `package.json`; SvelteKit 3 removed `$lib`) with explicit extensions (`#lib/api.ts`, `#lib/i18n/index.svelte.ts`); TypeScript does not probe extensions for them. SvelteKit config lives in `vite.config.js` (`sveltekit({...})`), there is no `svelte.config.js`. CSS variables for colors live in `src/app.css` (light + dark).

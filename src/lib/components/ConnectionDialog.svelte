@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { api, errorMessage, type Datasource, type Profile } from "$lib/api";
-  import { t } from "$lib/i18n/index.svelte";
+  import { api, errorMessage, type Datasource, type Profile } from "#lib/api.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     profiles: Profile[];
