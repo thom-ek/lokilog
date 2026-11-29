@@ -241,7 +241,7 @@ jobs:
       # see packaging/winget/README.md) and a fork of winget-pkgs under the token owner's account.
       - uses: vedantmgoyal9/winget-releaser@v2
         with:
-          identifier: ThomEk.LokiLog
+          identifier: UnionNet.LokiLog
           installers-regex: '\.msi$'
           release-tag: ${{ github.ref_name }}
           token: ${{ secrets.WINGET_TOKEN }}
