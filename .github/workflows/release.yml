@@ -108,7 +108,7 @@ jobs:
           echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
       # The Tauri CLI imports the certificate into a temporary keychain, signs, notarizes and staples.
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -162,7 +162,7 @@ jobs:
       - run: npm ci
 
       # TODO (stage 2): code signing, e.g. Azure Trusted Signing via bundle.windows.signCommand.
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
