@@ -23,7 +23,7 @@ brew install --cask thom-ek/tap/lokilog
 
 Or download the `.dmg` from [GitHub Releases](https://github.com/thom-ek/lokilog/releases) — it is a universal build (Apple Silicon + Intel), signed and notarized.
 
-**Windows**: coming soon (installers on GitHub Releases and `winget install ThomEk.LokiLog`).
+**Windows**: coming soon (installers on GitHub Releases and `winget install UnionNet.LokiLog`).
 
 ## Keyboard shortcuts
 
@@ -112,4 +112,4 @@ src/routes/+page.svelte   main screen
 
 ## License
 
-[MIT](LICENSE) © Tomasz Muszyński
+[MIT](LICENSE) © UnionNet Tomasz Muszyński

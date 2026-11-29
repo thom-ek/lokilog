@@ -14,8 +14,8 @@ Windows releases are disabled until the app has been tested on Windows. To enabl
    wingetcreate new https://github.com/thom-ek/lokilog/releases/download/vX.Y.Z/LokiLog_X.Y.Z_x64_en-US.msi
    ```
 
-   Use `ThomEk.LokiLog` as the package identifier (it must match `identifier` in `release.yml`),
-   publisher "Tomasz Muszyński", license MIT, and submit the PR (`wingetcreate` can open it for you).
+   Use `UnionNet.LokiLog` as the package identifier (it must match `identifier` in `release.yml`),
+   publisher "UnionNet", license MIT, and submit the PR (`wingetcreate` can open it for you).
 4. Fork `microsoft/winget-pkgs` to your account and create a classic PAT with the `public_repo` scope.
    Store it as the `WINGET_TOKEN` secret in the `release` environment.
 
