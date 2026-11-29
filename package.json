@@ -1,6 +1,6 @@
 {
   "name": "lokilog",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Desktop log viewer for Grafana Loki",
   "author": "Tomasz Muszyński",
   "homepage": "https://github.com/thom-ek/lokilog",
