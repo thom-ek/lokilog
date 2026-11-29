@@ -1,0 +1,31 @@
+# Local Loki + Grafana with a synthetic log generator, for developing LokiLog.
+#   docker compose -f dev/docker-compose.yml up -d
+# Direct:  http://localhost:3100            (no auth)
+# Grafana: http://localhost:3000            (admin / admin, Loki datasource uid "loki")
+services:
+  loki:
+    image: grafana/loki:3.5.0
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+    depends_on:
+      - loki
+
+  loggen:
+    image: python:3.13-alpine
+    command: python -u /loggen.py
+    environment:
+      LOKI_URL: http://loki:3100
+    volumes:
+      - ./loggen.py:/loggen.py:ro
+    depends_on:
+      - loki

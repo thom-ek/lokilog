@@ -1,0 +1,234 @@
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --bg: #ffffff;
+  --bg-panel: #f7f7f8;
+  --bg-input: #ffffff;
+  --bg-hover: rgba(0, 0, 0, 0.05);
+  --bg-stripe: rgba(0, 0, 0, 0.018);
+  --border: #dedee3;
+  --text: #1d1d1f;
+  --text-dim: #6e6e76;
+  --accent: #2f6fde;
+  --accent-soft: rgba(47, 111, 222, 0.13);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  --mark: rgba(255, 196, 0, 0.45);
+  --mark-strong: rgba(255, 140, 0, 0.7);
+  --ok: #1e7b3a;
+  --ok-bg: rgba(30, 123, 58, 0.1);
+
+  --lvl-error: #d93a35;
+  --lvl-error-bg: rgba(217, 58, 53, 0.07);
+  --lvl-warn: #d38b00;
+  --lvl-warn-bg: rgba(211, 139, 0, 0.07);
+  --lvl-info: #2f8f5b;
+  --lvl-debug: #9a9aa2;
+
+  color-scheme: light dark;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --bg-panel: #242426;
+    --bg-input: #1a1a1c;
+    --bg-hover: rgba(255, 255, 255, 0.07);
+    --bg-stripe: rgba(255, 255, 255, 0.02);
+    --border: #3a3a3e;
+    --text: #e8e8ea;
+    --text-dim: #9a9aa2;
+    --accent: #5b93f5;
+    --accent-soft: rgba(91, 147, 245, 0.18);
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    --mark: rgba(255, 196, 0, 0.35);
+    --ok: #5cc87f;
+    --ok-bg: rgba(92, 200, 127, 0.12);
+    --lvl-error: #ff6b63;
+    --lvl-error-bg: rgba(255, 107, 99, 0.09);
+    --lvl-warn: #f0b13c;
+    --lvl-warn-bg: rgba(240, 177, 60, 0.08);
+    --lvl-info: #5cc87f;
+    --lvl-debug: #77777f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Desktop-app feel: text is selectable only where it makes sense. */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+input,
+textarea,
+.cm-content,
+pre,
+code {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+input:focus,
+select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+button {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  cursor: default;
+}
+button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+button:disabled {
+  opacity: 0.5;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+button.danger {
+  color: var(--lvl-error);
+  border-color: var(--lvl-error);
+}
+button.icon {
+  border: none;
+  background: none;
+  padding: 0 4px;
+  color: var(--text-dim);
+  line-height: 1;
+}
+button.icon:hover {
+  color: var(--text);
+  background: none;
+}
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.segmented button {
+  border: none;
+  border-radius: 0;
+  padding: 3px 10px;
+  background: var(--bg-input);
+}
+.segmented button + button {
+  border-left: 1px solid var(--border);
+}
+.segmented button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* LogQL syntax colors */
+.tok-string {
+  color: #1f8a4c;
+}
+.tok-keyword {
+  color: #8a3fd1;
+}
+.tok-operator {
+  color: #c4501e;
+}
+.tok-number {
+  color: #b5651d;
+}
+.tok-label {
+  color: #2f6fde;
+}
+.tok-field {
+  color: #0f7c8c;
+}
+.tok-comment {
+  color: var(--text-dim);
+  font-style: italic;
+}
+@media (prefers-color-scheme: dark) {
+  .tok-string {
+    color: #7fd18f;
+  }
+  .tok-keyword {
+    color: #c79bff;
+  }
+  .tok-operator {
+    color: #ff9e6b;
+  }
+  .tok-number {
+    color: #e6b46e;
+  }
+  .tok-label {
+    color: #7fb0ff;
+  }
+  .tok-field {
+    color: #6fd3e0;
+  }
+}
+
+/* CodeMirror autocomplete popup */
+.cm-tooltip {
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+.cm-editor .cm-cursor {
+  border-left-color: var(--text);
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground {
+  background: var(--accent-soft) !important;
+}

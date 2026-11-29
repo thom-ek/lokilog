@@ -1,0 +1,187 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use tauri::{AppHandle, State};
+
+use crate::error::{Error, Result};
+use crate::loki::{self, Datasource, Direction, LogQueryResult, LokiClient};
+use crate::menu::MenuLabels;
+use crate::secrets;
+use crate::store::{AuthKind, HistoryItem, Profile, SavedQuery, Store};
+
+pub struct AppState {
+    pub store: Mutex<Store>,
+    http: reqwest::Client,
+    http_insecure: reqwest::Client,
+    /// Secrets read from the OS keychain, cached to avoid repeated keychain prompts.
+    secrets: Mutex<HashMap<i64, Option<String>>>,
+}
+
+impl AppState {
+    pub fn new(store: Store) -> Result<Self> {
+        let builder = || reqwest::Client::builder().user_agent(concat!("lokilog/", env!("CARGO_PKG_VERSION")));
+        Ok(Self {
+            store: Mutex::new(store),
+            http: builder().build()?,
+            http_insecure: builder().tls_danger_accept_invalid_certs(true).build()?,
+            secrets: Mutex::new(HashMap::new()),
+        })
+    }
+
+    fn http(&self, tls_insecure: bool) -> reqwest::Client {
+        if tls_insecure { self.http_insecure.clone() } else { self.http.clone() }
+    }
+
+    fn secret(&self, profile_id: i64) -> Result<Option<String>> {
+        if let Some(s) = self.secrets.lock().unwrap().get(&profile_id) {
+            return Ok(s.clone());
+        }
+        let s = secrets::get(profile_id)?;
+        self.secrets.lock().unwrap().insert(profile_id, s.clone());
+        Ok(s)
+    }
+
+    fn client(&self, profile_id: i64) -> Result<LokiClient> {
+        let profile = self.store.lock().unwrap().profile(profile_id)?;
+        LokiClient::new(self.http(profile.tls_insecure), &profile, self.secret(profile_id)?)
+    }
+}
+
+fn ms_to_ns(ms: i64) -> i128 {
+    ms as i128 * 1_000_000
+}
+
+#[tauri::command]
+pub fn list_profiles(state: State<AppState>) -> Result<Vec<Profile>> {
+    state.store.lock().unwrap().profiles()
+}
+
+/// Saves a profile. `secret`: `None` keeps the stored secret, `Some("")` removes it.
+#[tauri::command]
+pub fn save_profile(state: State<AppState>, profile: Profile, secret: Option<String>) -> Result<i64> {
+    let id = state.store.lock().unwrap().save_profile(&profile)?;
+    if profile.auth == AuthKind::None {
+        secrets::delete(id)?;
+        state.secrets.lock().unwrap().insert(id, None);
+    } else if let Some(secret) = secret {
+        if secret.is_empty() { secrets::delete(id)? } else { secrets::set(id, &secret)? }
+        state.secrets.lock().unwrap().insert(id, Some(secret).filter(|s| !s.is_empty()));
+    }
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn delete_profile(state: State<AppState>, id: i64) -> Result<()> {
+    state.store.lock().unwrap().delete_profile(id)?;
+    state.secrets.lock().unwrap().remove(&id);
+    secrets::delete(id)
+}
+
+/// Lists Loki datasources in Grafana. Falls back to the stored secret of `profile_id` when `secret` is not given.
+#[tauri::command]
+pub async fn grafana_datasources(
+    state: State<'_, AppState>,
+    url: String,
+    auth: AuthKind,
+    username: Option<String>,
+    secret: Option<String>,
+    tls_insecure: bool,
+    profile_id: Option<i64>,
+) -> Result<Vec<Datasource>> {
+    let secret = match (secret, profile_id) {
+        (Some(s), _) => Some(s),
+        (None, Some(id)) => state.secret(id)?,
+        (None, None) => None,
+    };
+    loki::grafana_datasources(&state.http(tls_insecure), &url, auth, username, secret).await
+}
+
+#[tauri::command]
+pub async fn list_labels(state: State<'_, AppState>, profile_id: i64, start_ms: i64, end_ms: i64) -> Result<Vec<String>> {
+    state.client(profile_id)?.labels(ms_to_ns(start_ms), ms_to_ns(end_ms)).await
+}
+
+#[tauri::command]
+pub async fn label_values(
+    state: State<'_, AppState>,
+    profile_id: i64,
+    name: String,
+    selector: Option<String>,
+    start_ms: i64,
+    end_ms: i64,
+) -> Result<Vec<String>> {
+    state
+        .client(profile_id)?
+        .label_values(&name, selector.as_deref(), ms_to_ns(start_ms), ms_to_ns(end_ms))
+        .await
+}
+
+#[tauri::command]
+pub async fn query_logs(
+    state: State<'_, AppState>,
+    profile_id: i64,
+    query: String,
+    start_ms: i64,
+    end_ms: i64,
+    limit: usize,
+    direction: Direction,
+) -> Result<LogQueryResult> {
+    if query.trim().is_empty() {
+        return Err(Error::EmptyQuery);
+    }
+    let client = state.client(profile_id)?;
+    state.store.lock().unwrap().add_history(query.trim(), Some(profile_id))?;
+    client.query_logs(query.trim(), ms_to_ns(start_ms), ms_to_ns(end_ms), limit.max(1), direction).await
+}
+
+#[tauri::command]
+pub async fn query_volume(
+    state: State<'_, AppState>,
+    profile_id: i64,
+    query: String,
+    start_ms: i64,
+    end_ms: i64,
+    step_s: u64,
+) -> Result<Vec<(f64, f64)>> {
+    state
+        .client(profile_id)?
+        .volume(query.trim(), ms_to_ns(start_ms), ms_to_ns(end_ms), step_s.max(1))
+        .await
+}
+
+#[tauri::command]
+pub fn list_saved_queries(state: State<AppState>) -> Result<Vec<SavedQuery>> {
+    state.store.lock().unwrap().saved_queries()
+}
+
+#[tauri::command]
+pub fn save_query(state: State<AppState>, query: SavedQuery) -> Result<i64> {
+    state.store.lock().unwrap().save_query(&query)
+}
+
+#[tauri::command]
+pub fn delete_query(state: State<AppState>, id: i64) -> Result<()> {
+    state.store.lock().unwrap().delete_query(id)
+}
+
+#[tauri::command]
+pub fn list_history(state: State<AppState>) -> Result<Vec<HistoryItem>> {
+    state.store.lock().unwrap().history()
+}
+
+/// OS UI language as a BCP 47 tag (e.g. "pl-PL"); the WebView's `navigator.language` doesn't reflect it reliably.
+#[tauri::command]
+pub fn system_locale() -> Option<String> {
+    sys_locale::get_locale()
+}
+
+/// Rebuilds the macOS app menu with translated labels. No-op on other platforms.
+#[tauri::command]
+pub fn set_menu_labels(app: AppHandle, labels: MenuLabels) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    app.set_menu(crate::menu::build(&app, &labels).map_err(|e| Error::Menu(e.to_string()))?)
+        .map_err(|e| Error::Menu(e.to_string()))?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, labels);
+    Ok(())
+}

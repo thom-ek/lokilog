@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "LokiLog",
+  "version": "../package.json",
+  "identifier": "com.unionnet.lokilog",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "LokiLog",
+        "width": 1400,
+        "height": 900
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "Tomasz Muszyński",
+    "copyright": "Copyright © 2026 Tomasz Muszyński. MIT License.",
+    "category": "DeveloperTool",
+    "shortDescription": "Desktop log viewer for Grafana Loki",
+    "longDescription": "LokiLog is a desktop log viewer for Grafana Loki: a table and text view of log lines, a query builder and LogQL editor with completion, a volume histogram, saved filters and connections directly to Loki or through Grafana.",
+    "homepage": "https://github.com/thom-ek/lokilog",
+    "license": "MIT"
+  }
+}
