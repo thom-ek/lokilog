@@ -9,6 +9,7 @@ A desktop log viewer for Grafana Loki on macOS and Windows (Tauri 2 + Rust + Sve
 - **Query builder** for people who don't know LogQL, plus a LogQL editor with label and value completion. You can switch between them in both directions.
 - **Histogram** of log volume; drag across it to narrow the time range.
 - **Time ranges**: presets (5 min … 7 days, today, yesterday) and absolute ranges.
+- **Live update**: the toolbar button polls for new entries every 5 seconds while the time range ends now; when you scroll into the list, the entries you are reading stay in place.
 - **Saved filters** (query + time range + connection) and query history (can be cleared).
 - **Connections**: directly to Loki (no auth / Basic / Bearer, `X-Scope-OrgID`) or through Grafana (datasource proxy, service account token or login). Passwords and tokens are kept in the macOS Keychain / Windows Credential Manager. For servers signed by an internal CA, add that CA's certificate (PEM) to the connection instead of turning off TLS verification.
 - **Interface languages**: English and Polish. By default the app follows the operating system language (English for anything other than Polish); you can override it in Settings.

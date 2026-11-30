@@ -74,8 +74,15 @@ export const api = {
     invoke<string[]>("list_labels", { profileId, startMs, endMs }),
   labelValues: (profileId: number, name: string, selector: string | null, startMs: number, endMs: number) =>
     invoke<string[]>("label_values", { profileId, name, selector, startMs, endMs }),
-  queryLogs: (profileId: number, query: string, startMs: number, endMs: number, limit: number, direction: Direction) =>
-    invoke<LogQueryResult>("query_logs", { profileId, query, startMs, endMs, limit, direction }),
+  queryLogs: (
+    profileId: number,
+    query: string,
+    startMs: number,
+    endMs: number,
+    limit: number,
+    direction: Direction,
+    recordHistory = true,
+  ) => invoke<LogQueryResult>("query_logs", { profileId, query, startMs, endMs, limit, direction, recordHistory }),
   queryVolume: (profileId: number, query: string, startMs: number, endMs: number, stepS: number) =>
     invoke<[number, number][]>("query_volume", { profileId, query, startMs, endMs, stepS }),
   listSavedQueries: () => invoke<SavedQuery[]>("list_saved_queries"),

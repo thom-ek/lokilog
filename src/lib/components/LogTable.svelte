@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { detectLevel, rowValue, type LogRow } from "#lib/fields.ts";
   import { formatNs } from "#lib/time.ts";
   import { t } from "#lib/i18n/index.svelte.ts";
@@ -109,6 +110,33 @@
     if (pos < scroller.scrollTop) scroller.scrollTop = pos;
     else if (pos + ROW_H > scroller.scrollTop + height) scroller.scrollTop = pos + ROW_H - height;
   }
+
+  // Live update adds rows at one edge and drops them at the other. Keep the rows in view where they
+  // are, unless the view sits at an edge: then it stays there and shows the new rows.
+  // Only applies when the old rows reappear (same objects); a new query starts at the top as before.
+  let prevRows: LogRow[] = [];
+  $effect.pre(() => {
+    const next = rows;
+    const old = prevRows;
+    prevRows = next;
+    if (!scroller || !old.length || next === old) return;
+    const top = scroller.scrollTop;
+    const atBottom = top > 0 && top + scroller.clientHeight >= scroller.scrollHeight - 2;
+    let target: number | null = null;
+    if (atBottom && next.includes(old[old.length - 1])) target = next.length * ROW_H;
+    else if (top > 0) {
+      const anchor = old[Math.floor(top / ROW_H)];
+      const idx = anchor ? next.indexOf(anchor) : -1;
+      if (idx >= 0) target = idx * ROW_H + (top % ROW_H);
+    }
+    if (target != null) {
+      const y = target;
+      tick().then(() => {
+        scroller.scrollTop = y;
+        scrollTop = scroller.scrollTop;
+      });
+    }
+  });
 
   export function scrollToTop() {
     if (scroller) scroller.scrollTop = 0;

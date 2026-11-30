@@ -11,8 +11,9 @@ export interface LogRow {
 
 export type Level = "error" | "warn" | "info" | "debug" | "trace";
 
-export function toRows(r: LogQueryResult): LogRow[] {
-  return r.entries.map((e, id) => ({ id, ns: e.t, ms: nsToMs(e.t), labels: r.streams[e.s] ?? {}, line: e.l }));
+/** `firstId` keeps ids unique when rows from several queries are merged (live update). */
+export function toRows(r: LogQueryResult, firstId = 0): LogRow[] {
+  return r.entries.map((e, i) => ({ id: firstId + i, ns: e.t, ms: nsToMs(e.t), labels: r.streams[e.s] ?? {}, line: e.l }));
 }
 
 const fieldCache = new WeakMap<LogRow, Record<string, string>>();

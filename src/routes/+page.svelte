@@ -3,6 +3,7 @@
   import { api, errorMessage, type Direction, type HistoryItem, type Profile, type SavedQuery } from "#lib/api.ts";
   import { fieldStats, toRows, type LogRow } from "#lib/fields.ts";
   import { addFilter, emptyModel, parseLogQL, quote, toLogQL, type BuilderModel } from "#lib/logql/builder.ts";
+  import { LIVE_INTERVAL_MS, mergeLive, newestMs } from "#lib/live.ts";
   import { histogramStep, resolveRange, type TimeRange } from "#lib/time.ts";
   import { formatNumber, i18n, initLocale, t, tn } from "#lib/i18n/index.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
@@ -51,6 +52,7 @@
   let range = $state<TimeRange>(stored("range", { type: "relative", value: "1h" }));
   let limit = $state<number>(stored("limit", 5000));
   let direction = $state<Direction>("backward");
+  const orderLabel = $derived(`${t("app.order")}: ${t(direction === "backward" ? "app.newestFirst" : "app.oldestFirst")}`);
 
   // Results (raw: large arrays must not be deeply proxied)
   let rows = $state.raw<LogRow[]>([]);
@@ -60,6 +62,14 @@
   let elapsedMs = $state<number | null>(null);
   let volume = $state.raw<{ points: [number, number][]; step: number; from: number; to: number } | null>(null);
   let runCounter = 0;
+  let nextRowId = 0;
+  // Parameters of the shown rows; live polls reuse them, not edits that haven't been run yet.
+  let shown: { profileId: number; query: string; limit: number; direction: Direction } | null = null;
+
+  // Live update: polls for new entries while the range ends at "now".
+  let live = $state(false);
+  const liveAvailable = $derived(range.type === "relative" && range.value !== "yesterday");
+  const liveLabel = $derived(liveAvailable ? t(live ? "app.liveOn" : "app.liveOff") : t("app.liveUnavailable"));
 
   // Presentation
   let view = $state<View>(stored("view", "table"));
@@ -155,10 +165,23 @@
       openDialog(e.payload === "settings" ? "settings" : e.payload === "new-connection" ? "new-connection" : "connections"),
     );
     load();
+    document.addEventListener("contextmenu", onContextMenu);
     return () => {
       unlisten.then((f) => f());
+      document.removeEventListener("contextmenu", onContextMenu);
     };
   });
+
+  /**
+   * Hides the webview's context menu (Reload, Inspect Element…) so the app doesn't feel like a web page.
+   * Text fields and selected text keep it for Cut/Copy/Paste; dev builds keep it for Inspect Element.
+   */
+  function onContextMenu(e: MouseEvent) {
+    if (import.meta.env.DEV) return;
+    const editable = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable='true']");
+    if (editable || !window.getSelection()?.isCollapsed) return;
+    e.preventDefault();
+  }
 
   function openDialog(which: "settings" | "connections" | "new-connection") {
     showSettings = which === "settings";
@@ -198,13 +221,16 @@
     try {
       const r = await api.queryLogs(profileId, query, from, to, limit, direction);
       if (id !== runCounter) return;
-      rows = toRows(r);
+      rows = toRows(r, nextRowId);
+      nextRowId += rows.length;
+      shown = { profileId, query, limit, direction };
       truncated = r.truncated;
       selected = null;
     } catch (e) {
       if (id !== runCounter) return;
       rows = [];
       truncated = false;
+      shown = null;
       error = errorMessage(e);
     } finally {
       if (id === runCounter) {
@@ -215,6 +241,63 @@
     const points = await volumeReq;
     if (id === runCounter) volume = points ? { points, step, from, to } : null;
     api.listHistory().then((h) => (history = h));
+  }
+
+  $effect(() => {
+    if (!live) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const loop = async () => {
+      // Skip while hidden or while a regular query runs; the next tick catches up.
+      if (!document.hidden && !running) await pollLive();
+      if (!stopped) timer = setTimeout(loop, LIVE_INTERVAL_MS);
+    };
+    timer = setTimeout(loop, LIVE_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  });
+
+  // A fixed range has no "new" entries; live update only applies to ranges ending now.
+  $effect(() => {
+    if (!liveAvailable) live = false;
+  });
+
+  function toggleLive() {
+    live = !live;
+    if (live) run();
+  }
+
+  async function pollLive() {
+    if (!shown || error) return;
+    const { profileId, query, limit, direction } = shown;
+    const id = runCounter;
+    const { from, to } = resolveRange(range);
+    const step = histogramStep(from, to);
+    const start = Math.max(from, newestMs(rows, direction) ?? from);
+    const volumeReq = api.queryVolume(profileId, query, from, to, step).catch(() => null);
+    try {
+      const r = await api.queryLogs(profileId, query, start, to, limit, direction, false);
+      if (id !== runCounter) return;
+      if (r.truncated) {
+        // More new entries than the limit: start over with the latest page.
+        await run();
+        return;
+      }
+      const fresh = toRows(r, nextRowId);
+      nextRowId += fresh.length;
+      const merged = mergeLive(rows, fresh, direction, from, limit);
+      if (merged.rows !== rows) rows = merged.rows;
+      truncated ||= merged.capped;
+    } catch (e) {
+      if (id !== runCounter) return;
+      error = errorMessage(e);
+      live = false;
+      return;
+    }
+    const points = await volumeReq;
+    if (id === runCounter && points) volume = { points, step, from, to };
   }
 
   function setMode(next: Mode) {
@@ -399,10 +482,30 @@
     <select bind:value={limit} title={t("app.maxLines")}>
       {#each LIMITS as l}<option value={l}>{tn("lines", l)}</option>{/each}
     </select>
-    <select bind:value={direction} title={t("app.order")}>
-      <option value="backward">{t("app.newestFirst")}</option>
-      <option value="forward">{t("app.oldestFirst")}</option>
-    </select>
+    <button
+      class="order"
+      title={orderLabel}
+      aria-label={orderLabel}
+      onclick={() => (direction = direction === "backward" ? "forward" : "backward")}
+    >
+      <svg class:asc={direction === "forward"} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M4 2v11.5M1.5 11 4 13.5 6.5 11M9 3.5h6M9 8h4.5M9 12.5h3" />
+      </svg>
+    </button>
+    <button
+      class="live"
+      class:active={live}
+      title={liveLabel}
+      aria-label={liveLabel}
+      aria-pressed={live}
+      disabled={!liveAvailable}
+      onclick={toggleLive}
+    >
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <circle class="dot" cx="8" cy="8" r="2" />
+        <path d="M5.2 5.2a4 4 0 0 0 0 5.6M10.8 5.2a4 4 0 0 1 0 5.6M3.1 3.1a7 7 0 0 0 0 9.8M12.9 3.1a7 7 0 0 1 0 9.8" />
+      </svg>
+    </button>
     <button class="primary run" onclick={run} disabled={running} title={t("app.runTitle")}>{running ? t("app.running") : t("app.run")}</button>
     <button class="icon gear" title={t("app.settings")} onclick={() => openDialog("settings")}>⚙︎</button>
   </header>
@@ -589,6 +692,39 @@
   }
   .spacer {
     flex: 1;
+  }
+  .order,
+  .live {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 6px;
+  }
+  .live.active {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .live .dot {
+    fill: currentColor;
+    stroke: none;
+  }
+  .live.active .dot {
+    animation: live-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes live-pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+  .order svg,
+  .live svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .order svg.asc {
+    transform: scaleY(-1);
   }
   .run {
     min-width: 90px;

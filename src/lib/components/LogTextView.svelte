@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { EditorState, RangeSetBuilder } from "@codemirror/state";
+  import { Compartment, EditorState, RangeSetBuilder, type ChangeSpec, type StateEffect } from "@codemirror/state";
   import {
     Decoration,
     EditorView,
@@ -47,23 +47,29 @@
   const TS_LEN = formatNs("0").length;
   const LEVELS: (Level | null)[] = [null, "error", "warn", "info", "debug", "trace"];
 
-  /** Builds the document; multi-line entries (stack traces) span several doc lines. */
-  function buildDoc(rows: LogRow[], columns: string[]) {
-    const lines: string[] = [];
+  /** One entry's text; multi-line entries (stack traces) span several doc lines. */
+  function rowText(row: LogRow, columns: string[]): string {
+    const prefix = columns.map((c) => `${c}=${rowValue(row, c)}`).join(" ");
+    return row.line
+      .split("\n")
+      .map((p, i) => (i === 0 ? `${formatNs(row.ns)} ${prefix ? prefix + " " : ""}${p}` : `    ${p}`))
+      .join("\n");
+  }
+
+  /** Builds the document from per-entry texts, with per-line levels for the decorations. */
+  function buildDoc(rows: LogRow[], texts: string[]) {
     const levels: number[] = [];
     // Continuation lines are marked so only an entry's first line gets the dimmed timestamp.
     const firsts: boolean[] = [];
-    for (const row of rows) {
-      const prefix = columns.map((c) => `${c}=${rowValue(row, c)}`).join(" ");
+    rows.forEach((row, r) => {
       const level = LEVELS.indexOf(detectLevel(row));
-      const parts = row.line.split("\n");
-      parts.forEach((p, i) => {
-        lines.push(i === 0 ? `${formatNs(row.ns)} ${prefix ? prefix + " " : ""}${p}` : `    ${p}`);
+      const n = texts[r].split("\n").length;
+      for (let i = 0; i < n; i++) {
         levels.push(level);
         firsts.push(i === 0);
-      });
-    }
-    return { text: lines.join("\n"), levels, firsts };
+      }
+    });
+    return { text: texts.join("\n"), levels, firsts };
   }
 
   const tsMark = Decoration.mark({ class: "cm-ts" });
@@ -98,8 +104,10 @@
     );
   }
 
-  function createState(rows: LogRow[], columns: string[], wrap: boolean) {
-    const { text, levels, firsts } = buildDoc(rows, columns);
+  const levelsConf = new Compartment();
+
+  function createState(rows: LogRow[], texts: string[], wrap: boolean) {
+    const { text, levels, firsts } = buildDoc(rows, texts);
     return EditorState.create({
       doc: text,
       extensions: [
@@ -112,20 +120,80 @@
         highlightSelectionMatches(),
         search({ top: true }),
         keymap.of([...searchKeymap, ...defaultKeymap]),
-        levelPlugin(levels, firsts),
+        levelsConf.of(levelPlugin(levels, firsts)),
         wrap ? EditorView.lineWrapping : [],
       ],
     });
   }
 
+  // What the document was built from, so live updates can patch it instead of rebuilding.
+  let built: { rows: LogRow[]; texts: string[]; columns: string[]; wrap: boolean; locale: string } | null = null;
+
+  /**
+   * Live update keeps the old row objects and only adds/drops rows at the edges. Replacing just
+   * those parts keeps the search panel, the selection and (via CodeMirror's scroll anchoring) the
+   * scroll position. Returns false when a full rebuild is needed.
+   */
+  function patch(view: EditorView, rows: LogRow[], texts: string[]): boolean {
+    if (!built || built.columns.join("\0") !== columns.join("\0") || built.wrap !== wrap || built.locale !== i18n.locale)
+      return false;
+    const old = built.rows;
+    const index = new Map(rows.map((r, i) => [r, i]));
+    let oldStart = old.findIndex((r) => index.has(r));
+    if (oldStart < 0) return false;
+    const newStart = index.get(old[oldStart])!;
+    let len = 0;
+    while (oldStart + len < old.length && old[oldStart + len] === rows[newStart + len]) len++;
+
+    // Character offset of each old entry; entries are separated by "\n".
+    const offsets: number[] = [];
+    let pos = 0;
+    for (const t of built.texts) {
+      offsets.push(pos);
+      pos += t.length + 1;
+    }
+    const last = oldStart + len - 1;
+    const overlapEnd = offsets[last] + built.texts[last].length;
+    const front = texts.slice(0, newStart).map((t) => t + "\n").join("");
+    const back = texts.slice(newStart + len).map((t) => "\n" + t).join("");
+    const changes: ChangeSpec[] = [
+      { from: 0, to: offsets[oldStart], insert: front },
+      { from: overlapEnd, to: view.state.doc.length, insert: back },
+    ];
+
+    const scroller = view.scrollDOM;
+    const atTop = scroller.scrollTop <= 0;
+    const atBottom = !atTop && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+    const { levels, firsts } = buildDoc(rows, texts);
+    const docLength = front.length + (overlapEnd - offsets[oldStart]) + back.length;
+    const effects: StateEffect<unknown>[] = [levelsConf.reconfigure(levelPlugin(levels, firsts))];
+    // At an edge, stay there and show what arrived; otherwise CodeMirror keeps the view anchored.
+    if (atTop && newStart > 0) effects.push(EditorView.scrollIntoView(0, { y: "start" }));
+    if (atBottom) effects.push(EditorView.scrollIntoView(docLength, { y: "end" }));
+    view.dispatch({ changes, effects });
+    return true;
+  }
+
+  function update(view: EditorView) {
+    const same = built && built.columns.join("\0") === columns.join("\0");
+    if (same && built!.rows === rows && built!.wrap === wrap && built!.locale === i18n.locale) return;
+    // Entry texts only depend on the row and the columns; reuse them for rows still shown.
+    const known = same ? new Map(built!.rows.map((r, i) => [r, built!.texts[i]])) : null;
+    const texts = rows.map((r) => known?.get(r) ?? rowText(r, columns));
+    if (!patch(view, rows, texts)) view.setState(createState(rows, texts, wrap));
+    built = { rows, texts, columns: [...columns], wrap, locale: i18n.locale };
+  }
+
   onMount(() => {
-    view = new EditorView({ parent: host, state: createState(rows, columns, wrap) });
+    const texts = rows.map((r) => rowText(r, columns));
+    view = new EditorView({ parent: host, state: createState(rows, texts, wrap) });
+    built = { rows, texts, columns: [...columns], wrap, locale: i18n.locale };
     return () => view?.destroy();
   });
 
   $effect(() => {
-    const state = createState(rows, columns, wrap);
-    view?.setState(state);
+    void [rows, wrap, i18n.locale, ...columns];
+    if (view) update(view);
   });
 
   export function openSearch() {

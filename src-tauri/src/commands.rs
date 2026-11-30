@@ -180,6 +180,7 @@ pub async fn label_values(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // each argument is a named field of the JS call
 pub async fn query_logs(
     state: State<'_, AppState>,
     profile_id: i64,
@@ -188,12 +189,16 @@ pub async fn query_logs(
     end_ms: i64,
     limit: usize,
     direction: Direction,
+    // Live-update polls pass `false` so they don't rewrite history every few seconds.
+    record_history: Option<bool>,
 ) -> Result<LogQueryResult> {
     if query.trim().is_empty() {
         return Err(Error::EmptyQuery);
     }
     let client = state.client(profile_id)?;
-    state.store.lock().unwrap().add_history(query.trim(), Some(profile_id))?;
+    if record_history.unwrap_or(true) {
+        state.store.lock().unwrap().add_history(query.trim(), Some(profile_id))?;
+    }
     client.query_logs(query.trim(), ms_to_ns(start_ms), ms_to_ns(end_ms), limit.clamp(1, MAX_LIMIT), direction).await
 }
 

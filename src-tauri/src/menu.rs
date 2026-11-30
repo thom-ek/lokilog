@@ -2,7 +2,7 @@
 //! Windows has no app menu bar here; the UI offers the same actions via buttons and Ctrl shortcuts.
 
 use serde::Deserialize;
-use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::menu::{AboutMetadataBuilder, Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Runtime};
 
 /// Menu item ids forwarded to the frontend as `menu` events.
@@ -79,8 +79,17 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, l: &MenuLabels) -> tauri::Result<Me
     let new_connection =
         MenuItemBuilder::with_id(NEW_CONNECTION, &l.new_connection).accelerator("CmdOrCtrl+N").build(app)?;
 
+    // Without an explicit icon the About panel falls back to `NSApp.applicationIconImage`,
+    // which is the generic app icon when running unbundled (`tauri dev`).
+    let about = AboutMetadataBuilder::new()
+        .name(Some(&app.package_info().name))
+        .version(Some(app.package_info().version.to_string()))
+        .copyright(app.config().bundle.copyright.as_deref())
+        .icon(Some(tauri::include_image!("icons/icon.png")))
+        .build();
+
     let app_menu = SubmenuBuilder::new(app, "LokiLog")
-        .about_with_text(&l.about, None)
+        .about_with_text(&l.about, Some(about))
         .separator()
         .item(&settings)
         .item(&connections)
