@@ -31,7 +31,7 @@ export function parseLine(line: string): Record<string, string> {
   const trimmed = line.trimStart();
   if (trimmed.startsWith("{")) {
     try {
-      const out: Record<string, string> = {};
+      const out: Record<string, string> = Object.create(null);
       flatten(JSON.parse(trimmed), "", out);
       return out;
     } catch {
@@ -59,7 +59,7 @@ function sanitize(k: string): string {
 const LOGFMT_RE = /([A-Za-z_][\w.\-]*)=("(?:[^"\\]|\\.)*"|[^\s"]*)/g;
 
 export function parseLogfmt(line: string): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   for (const m of line.matchAll(LOGFMT_RE)) {
     let v = m[2];
     if (v.startsWith('"')) {

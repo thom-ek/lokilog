@@ -34,6 +34,8 @@ docker compose -f dev/docker-compose.yml up -d   # Loki :3100, Grafana :3000 (ad
 
 - UI is bilingual: English is the default and source language (`src/lib/i18n/en.ts`), Polish is a translation (`pl.ts`, typed against `en`). Never hard-code user-facing text — add a key to both files and use `t()` / `tn()` (plurals). Code, identifiers and comments are in English.
 - Locale: preference "system" (default) or explicit; the OS language comes from Rust (`system_locale`, `sys-locale` crate) because `navigator.language` in WKWebView reflects the bundle, not the OS. The macOS app menu (`menu.rs`) is rebuilt with translated labels via `set_menu_labels` whenever the locale changes; menu items emit a `menu` event (`settings` / `connections`) handled in `+page.svelte`.
+- Security: the webview runs under a strict CSP (`tauri.conf.json`; `style-src` keeps `'unsafe-inline'` for CodeMirror/Svelte, hence `dangerousDisableAssetCspModification`). The webview has no network access — new external resources or `fetch` calls will be blocked; go through Rust. A stored secret is bound to the origin of its profile URL (`save_profile`, `grafana_datasources` return `secret_reentry` when the origin changes). Profile URLs must be http(s) without userinfo (`loki::parse_base_url`).
+- Third-party GitHub Actions are pinned to commit SHAs (Dependabot updates them); don't switch back to tags.
 - Backend errors are typed variants in `error.rs`, serialized as `{code, message, status, detail}`; add an `error.<code>` key to both locales when adding a variant.
 - Large result arrays use `$state.raw` — deep proxies on 100k rows are slow.
 - Don't use `window.prompt/confirm/alert` (unreliable in WKWebView/WebView2); use inline UI (see save/delete confirmations).
