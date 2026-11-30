@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { rowFields, type LogRow } from "$lib/fields";
-  import { formatNs } from "$lib/time";
-  import { t } from "$lib/i18n/index.svelte";
+  import { rowFields, type LogRow } from "#lib/fields.ts";
+  import { formatNs } from "#lib/time.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     row: LogRow;

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { PRESETS, describeRange, fromLocalInput, presetLabel, resolveRange, toLocalInput, type TimeRange } from "$lib/time";
+  import { t } from "#lib/i18n/index.svelte.ts";
+  import { PRESETS, describeRange, fromLocalInput, presetLabel, resolveRange, toLocalInput, type TimeRange } from "#lib/time.ts";
 
   interface Props {
     range: TimeRange;

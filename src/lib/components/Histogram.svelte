@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import uPlot from "uplot";
   import "uplot/dist/uPlot.min.css";
-  import { t, tn } from "$lib/i18n/index.svelte";
+  import { t, tn } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     /** `[unix seconds, count]` points. */

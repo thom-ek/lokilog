@@ -167,6 +167,8 @@ export const pl: Messages = {
   "conn.tenant": "Tenant (X-Scope-OrgID)",
   "conn.tenantPlaceholder": "opcjonalnie, dla Loki multi-tenant",
   "conn.insecure": "Nie weryfikuj certyfikatu TLS",
+  "conn.plaintextWarning": "Ten adres używa nieszyfrowanego HTTP: hasło lub token zostaną wysłane jawnym tekstem.",
+  "conn.insecureWarning": "Bez weryfikacji certyfikatu połączenie może zostać przechwycone. Używaj tylko dla zaufanych serwerów.",
   "conn.connected": "Połączono. Etykiety z ostatniej godziny: {count}.",
   "conn.delete": "Usuń",
   "conn.confirmDelete": "Na pewno usunąć?",
@@ -184,6 +186,9 @@ export const pl: Messages = {
   "error.no_datasource": "To połączenie z Grafaną nie ma wybranego źródła danych Loki.",
   "error.profile_not_found": "Nie znaleziono połączenia {detail}.",
   "error.empty_query": "Zapytanie jest puste.",
+  "error.invalid_url": "Nieprawidłowy adres serwera: {detail}",
+  "error.secret_reentry": "Adres serwera się zmienił. Wpisz ponownie hasło lub token.",
+  "error.response_too_large": "Odpowiedź serwera jest zbyt duża.",
   "error.menu": "Błąd menu: {detail}",
 
   lines: { one: "{n} linia", few: "{n} linie", many: "{n} linii", other: "{n} linii" },

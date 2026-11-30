@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { HistoryItem, Profile, SavedQuery } from "$lib/api";
-  import { describeRange } from "$lib/time";
-  import { intlLocale, t } from "$lib/i18n/index.svelte";
+  import type { HistoryItem, Profile, SavedQuery } from "#lib/api.ts";
+  import { describeRange } from "#lib/time.ts";
+  import { intlLocale, t } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     saved: SavedQuery[];

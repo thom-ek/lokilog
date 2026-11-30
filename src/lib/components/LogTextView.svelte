@@ -14,9 +14,9 @@
   } from "@codemirror/view";
   import { defaultKeymap } from "@codemirror/commands";
   import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-  import { detectLevel, rowValue, type Level, type LogRow } from "$lib/fields";
-  import { formatNs } from "$lib/time";
-  import { i18n } from "$lib/i18n/index.svelte";
+  import { detectLevel, rowValue, type Level, type LogRow } from "#lib/fields.ts";
+  import { formatNs } from "#lib/time.ts";
+  import { i18n } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     rows: LogRow[];

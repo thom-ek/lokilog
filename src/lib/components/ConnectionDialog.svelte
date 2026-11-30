@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { api, errorMessage, type Datasource, type Profile } from "$lib/api";
-  import { t } from "$lib/i18n/index.svelte";
+  import { api, errorMessage, type Datasource, type Profile } from "#lib/api.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     profiles: Profile[];
@@ -42,6 +42,17 @@
     status = null;
     confirmDelete = false;
   }
+
+  /** Credentials would travel over unencrypted HTTP to a non-local host. */
+  const plaintextAuth = $derived.by(() => {
+    if (draft.auth === "none") return false;
+    try {
+      const u = new URL(draft.url);
+      return u.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    } catch {
+      return false;
+    }
+  });
 
   async function loadDatasources() {
     busy = true;
@@ -143,6 +154,7 @@
           />
           <small>{navigator.userAgent.includes("Windows") ? t("conn.storedWindows") : t("conn.storedMac")}</small>
         </label>
+        {#if plaintextAuth}<p class="warn">{t("conn.plaintextWarning")}</p>{/if}
       {/if}
 
       {#if draft.kind === "grafana"}
@@ -168,6 +180,7 @@
       <label class="radio">
         <input type="checkbox" bind:checked={draft.tls_insecure} /> {t("conn.insecure")}
       </label>
+      {#if draft.tls_insecure}<p class="warn">{t("conn.insecureWarning")}</p>{/if}
 
       {#if status}
         <p class="status" class:ok={status.ok}>{status.text}</p>
@@ -282,6 +295,14 @@
   }
   .inline select {
     flex: 1;
+  }
+  .warn {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--lvl-warn);
+    background: var(--lvl-warn-bg);
   }
   .status {
     margin: 0;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LOCALES, i18n, setLocalePreference, t, type LocalePreference } from "$lib/i18n/index.svelte";
+  import { LOCALES, i18n, setLocalePreference, t, type LocalePreference } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     onOpenConnections: () => void;

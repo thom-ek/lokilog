@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { FieldStat } from "$lib/fields";
-  import { t, tn, formatNumber } from "$lib/i18n/index.svelte";
+  import type { FieldStat } from "#lib/fields.ts";
+  import { t, tn, formatNumber } from "#lib/i18n/index.svelte.ts";
 
   interface Props {
     stats: FieldStat[];

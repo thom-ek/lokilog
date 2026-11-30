@@ -176,6 +176,8 @@ export const en = {
   "conn.tenant": "Tenant (X-Scope-OrgID)",
   "conn.tenantPlaceholder": "optional, for multi-tenant Loki",
   "conn.insecure": "Don't verify the TLS certificate",
+  "conn.plaintextWarning": "This address uses unencrypted HTTP: the password or token will be sent in plain text.",
+  "conn.insecureWarning": "Without certificate verification the connection can be intercepted. Use only for servers you trust.",
   "conn.connected": "Connected. Labels in the last hour: {count}.",
   "conn.delete": "Delete",
   "conn.confirmDelete": "Really delete?",
@@ -194,6 +196,9 @@ export const en = {
   "error.no_datasource": "This Grafana connection has no Loki datasource selected.",
   "error.profile_not_found": "Connection {detail} not found.",
   "error.empty_query": "The query is empty.",
+  "error.invalid_url": "Invalid server address: {detail}",
+  "error.secret_reentry": "The server address changed. Enter the password or token again.",
+  "error.response_too_large": "The server response is too large.",
   "error.menu": "Menu error: {detail}",
 
   // Plurals: one/few/many/other per Intl.PluralRules

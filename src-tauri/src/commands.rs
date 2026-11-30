@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use tauri::{AppHandle, State};
 
@@ -8,6 +9,9 @@ use crate::loki::{self, Datasource, Direction, LogQueryResult, LokiClient};
 use crate::menu::MenuLabels;
 use crate::secrets;
 use crate::store::{AuthKind, HistoryItem, Profile, SavedQuery, Store};
+
+/// Largest result the UI offers (`LIMITS` in `+page.svelte`); also enforced here.
+const MAX_LIMIT: usize = 100_000;
 
 pub struct AppState {
     pub store: Mutex<Store>,
@@ -19,7 +23,14 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(store: Store) -> Result<Self> {
-        let builder = || reqwest::Client::builder().user_agent(concat!("lokilog/", env!("CARGO_PKG_VERSION")));
+        let builder = || {
+            reqwest::Client::builder()
+                .user_agent(concat!("lokilog/", env!("CARGO_PKG_VERSION")))
+                .connect_timeout(Duration::from_secs(15))
+                // Time without receiving any data; slow queries are fine as long as the server responds.
+                .read_timeout(Duration::from_secs(300))
+                .redirect(loki::redirect_policy())
+        };
         Ok(Self {
             store: Mutex::new(store),
             http: builder().build()?,
@@ -57,8 +68,21 @@ pub fn list_profiles(state: State<AppState>) -> Result<Vec<Profile>> {
 }
 
 /// Saves a profile. `secret`: `None` keeps the stored secret, `Some("")` removes it.
+///
+/// A stored secret is bound to the origin it was saved for: pointing the profile at another
+/// server requires entering the secret again, so it can't be redirected to a different host.
 #[tauri::command]
-pub fn save_profile(state: State<AppState>, profile: Profile, secret: Option<String>) -> Result<i64> {
+pub fn save_profile(state: State<AppState>, mut profile: Profile, secret: Option<String>) -> Result<i64> {
+    loki::parse_base_url(&profile.url)?;
+    profile.url = profile.url.trim().to_string();
+    if let (Some(id), None) = (profile.id, &secret)
+        && profile.auth != AuthKind::None
+    {
+        let stored_url = state.store.lock().unwrap().profile(id)?.url;
+        if !loki::same_origin(&stored_url, &profile.url) && state.secret(id)?.is_some() {
+            return Err(Error::SecretReentry);
+        }
+    }
     let id = state.store.lock().unwrap().save_profile(&profile)?;
     if profile.auth == AuthKind::None {
         secrets::delete(id)?;
@@ -77,7 +101,8 @@ pub fn delete_profile(state: State<AppState>, id: i64) -> Result<()> {
     secrets::delete(id)
 }
 
-/// Lists Loki datasources in Grafana. Falls back to the stored secret of `profile_id` when `secret` is not given.
+/// Lists Loki datasources in Grafana. Falls back to the stored secret of `profile_id` when `secret` is not given,
+/// but only for the origin that profile was saved with.
 #[tauri::command]
 pub async fn grafana_datasources(
     state: State<'_, AppState>,
@@ -90,8 +115,14 @@ pub async fn grafana_datasources(
 ) -> Result<Vec<Datasource>> {
     let secret = match (secret, profile_id) {
         (Some(s), _) => Some(s),
-        (None, Some(id)) => state.secret(id)?,
-        (None, None) => None,
+        (None, Some(id)) if auth != AuthKind::None => {
+            let stored_url = state.store.lock().unwrap().profile(id)?.url;
+            if !loki::same_origin(&stored_url, &url) {
+                return Err(Error::SecretReentry);
+            }
+            state.secret(id)?
+        }
+        (None, _) => None,
     };
     loki::grafana_datasources(&state.http(tls_insecure), &url, auth, username, secret).await
 }
@@ -131,7 +162,7 @@ pub async fn query_logs(
     }
     let client = state.client(profile_id)?;
     state.store.lock().unwrap().add_history(query.trim(), Some(profile_id))?;
-    client.query_logs(query.trim(), ms_to_ns(start_ms), ms_to_ns(end_ms), limit.max(1), direction).await
+    client.query_logs(query.trim(), ms_to_ns(start_ms), ms_to_ns(end_ms), limit.clamp(1, MAX_LIMIT), direction).await
 }
 
 #[tauri::command]

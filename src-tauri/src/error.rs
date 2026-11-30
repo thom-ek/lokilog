@@ -24,6 +24,12 @@ pub enum Error {
     ProfileNotFound(i64),
     #[error("the query is empty")]
     EmptyQuery,
+    #[error("invalid server address: {0}")]
+    InvalidUrl(String),
+    #[error("the server address changed; enter the password or token again")]
+    SecretReentry,
+    #[error("the server response is too large")]
+    ResponseTooLarge,
     #[error("menu error: {0}")]
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // the app menu is macOS-only
     Menu(String),
@@ -42,18 +48,25 @@ impl Error {
             Error::NoDatasource => "no_datasource",
             Error::ProfileNotFound(_) => "profile_not_found",
             Error::EmptyQuery => "empty_query",
+            Error::InvalidUrl(_) => "invalid_url",
+            Error::SecretReentry => "secret_reentry",
+            Error::ResponseTooLarge => "response_too_large",
             Error::Menu(_) => "menu",
         }
     }
 
     fn detail(&self) -> Option<String> {
         match self {
-            Error::Http(s) | Error::InvalidJson(s) | Error::MetricQuery(s) | Error::Menu(s) => Some(s.clone()),
+            Error::Http(s) | Error::InvalidJson(s) | Error::MetricQuery(s) | Error::Menu(s) | Error::InvalidUrl(s) => Some(s.clone()),
             Error::Api { body, .. } => Some(body.clone()),
             Error::Db(e) => Some(e.to_string()),
             Error::Keyring(e) => Some(e.to_string()),
             Error::ProfileNotFound(id) => Some(id.to_string()),
-            Error::UnexpectedResponse | Error::NoDatasource | Error::EmptyQuery => None,
+            Error::UnexpectedResponse
+            | Error::NoDatasource
+            | Error::EmptyQuery
+            | Error::SecretReentry
+            | Error::ResponseTooLarge => None,
         }
     }
 }

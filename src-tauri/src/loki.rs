@@ -12,6 +12,52 @@ use crate::store::{AuthKind, ConnectionKind, Profile};
 /// Loki's default `max_entries_limit_per_query`.
 const PAGE_SIZE: usize = 5000;
 
+/// Upper bound for a single response body; protects against a server exhausting memory.
+const MAX_RESPONSE_BYTES: usize = 256 * 1024 * 1024;
+
+const MAX_REDIRECTS: usize = 5;
+
+/// Parses a profile URL. Only http(s) is accepted, and credentials embedded in the URL are
+/// rejected: they would end up in SQLite and in error messages instead of the keychain.
+pub fn parse_base_url(raw: &str) -> Result<url::Url> {
+    let invalid = |why: &str| Error::InvalidUrl(why.to_string());
+    let url = url::Url::parse(raw.trim()).map_err(|e| Error::InvalidUrl(e.to_string()))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(invalid("only http:// and https:// addresses are supported"));
+    }
+    if url.host_str().is_none_or(str::is_empty) {
+        return Err(invalid("the address has no host"));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(invalid("the address must not contain a username or password"));
+    }
+    Ok(url)
+}
+
+/// True when both URLs are valid and share scheme, host and port.
+pub fn same_origin(a: &str, b: &str) -> bool {
+    match (parse_base_url(a), parse_base_url(b)) {
+        (Ok(a), Ok(b)) => a.origin() == b.origin(),
+        _ => false,
+    }
+}
+
+/// Follows redirects only within the same host and never from https to http, so credentials
+/// and queries are not replayed to another server or over plaintext. Other redirects are
+/// returned as-is and surface as an HTTP 3xx error.
+pub fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() > MAX_REDIRECTS {
+            return attempt.error("too many redirects");
+        }
+        let allowed = attempt.previous().last().is_some_and(|prev| {
+            let next = attempt.url();
+            prev.host_str() == next.host_str() && !(prev.scheme() == "https" && next.scheme() != "https")
+        });
+        if allowed { attempt.follow() } else { attempt.stop() }
+    })
+}
+
 pub type Labels = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -73,7 +119,8 @@ enum Auth {
 
 impl LokiClient {
     pub fn new(http: reqwest::Client, profile: &Profile, secret: Option<String>) -> Result<Self> {
-        let url = profile.url.trim_end_matches('/');
+        parse_base_url(&profile.url)?;
+        let url = profile.url.trim().trim_end_matches('/');
         let base = match profile.kind {
             ConnectionKind::Direct => url.to_string(),
             ConnectionKind::Grafana => {
@@ -82,7 +129,11 @@ impl LokiClient {
                     .as_deref()
                     .filter(|u| !u.is_empty())
                     .ok_or(Error::NoDatasource)?;
-                format!("{url}/api/datasources/proxy/uid/{uid}")
+                // The uid comes from the server; keep it a single path segment.
+                if matches!(uid, "." | "..") {
+                    return Err(Error::InvalidUrl(format!("invalid datasource uid \"{uid}\"")));
+                }
+                format!("{url}/api/datasources/proxy/uid/{}", urlencode_segment(uid))
             }
         };
         Ok(Self {
@@ -228,7 +279,8 @@ pub async fn grafana_datasources(
     username: Option<String>,
     secret: Option<String>,
 ) -> Result<Vec<Datasource>> {
-    let req = http.get(format!("{}/api/datasources", url.trim_end_matches('/')));
+    parse_base_url(url)?;
+    let req = http.get(format!("{}/api/datasources", url.trim().trim_end_matches('/')));
     let v = send_json(apply_auth(req, &make_auth(auth, username, secret))).await?;
     Ok(v.as_array()
         .into_iter()
@@ -258,18 +310,27 @@ fn apply_auth(req: reqwest::RequestBuilder, auth: &Auth) -> reqwest::RequestBuil
 }
 
 async fn send_json(req: reqwest::RequestBuilder) -> Result<Value> {
-    let resp = req.send().await?;
+    let mut resp = req.send().await?;
     let status = resp.status();
-    let body = resp.text().await?;
+    if resp.content_length().is_some_and(|n| n > MAX_RESPONSE_BYTES as u64) {
+        return Err(Error::ResponseTooLarge);
+    }
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err(Error::ResponseTooLarge);
+        }
+        body.extend_from_slice(&chunk);
+    }
     if !status.is_success() {
-        let mut body = body.trim().to_string();
+        let mut body = String::from_utf8_lossy(&body).trim().to_string();
         if body.len() > 500 {
             body.truncate(body.floor_char_boundary(500));
             body.push('…');
         }
         return Err(Error::Api { status: status.as_u16(), body });
     }
-    Ok(serde_json::from_str(&body)?)
+    Ok(serde_json::from_slice(&body)?)
 }
 
 fn string_list(v: &Value) -> Result<Vec<String>> {
@@ -406,6 +467,58 @@ mod tests {
         assert!(err.to_string().contains("matrix"));
         let err = client.query_logs("{bad", 0, 10, 10, Direction::Backward).await.unwrap_err();
         assert!(matches!(err, Error::Api { status: 400, .. }));
+    }
+
+    #[test]
+    fn base_url_validation() {
+        assert!(parse_base_url("https://loki.example:3100/prefix/").is_ok());
+        assert!(parse_base_url("http://localhost:3100").is_ok());
+        for bad in ["loki.example", "ftp://loki.example", "file:///etc/passwd", "https://user:pw@loki.example", "https://tok@loki.example"] {
+            assert!(matches!(parse_base_url(bad), Err(Error::InvalidUrl(_))), "{bad}");
+        }
+    }
+
+    #[test]
+    fn origin_comparison() {
+        assert!(same_origin("https://g.example", "https://g.example:443/grafana/"));
+        assert!(!same_origin("https://g.example", "http://g.example"));
+        assert!(!same_origin("https://g.example", "https://g.example:8443"));
+        assert!(!same_origin("https://g.example", "https://evil.example"));
+        assert!(!same_origin("not a url", "not a url"));
+    }
+
+    #[test]
+    fn datasource_uid_stays_one_path_segment() {
+        let mut p = profile("https://g.example");
+        p.kind = ConnectionKind::Grafana;
+        p.datasource_uid = Some("a/../b".into());
+        let client = LokiClient::new(reqwest::Client::new(), &p, None).unwrap();
+        assert_eq!(client.base, "https://g.example/api/datasources/proxy/uid/a%2F..%2Fb");
+        p.datasource_uid = Some("..".into());
+        assert!(matches!(LokiClient::new(reqwest::Client::new(), &p, None), Err(Error::InvalidUrl(_))));
+    }
+
+    #[tokio::test]
+    async fn does_not_follow_redirects_to_another_host() {
+        let other = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": ["leaked"]})))
+            .mount(&other)
+            .await;
+        let server = MockServer::start().await;
+        // wiremock listens on 127.0.0.1; "localhost" is a different host for the policy.
+        let target = format!("http://localhost:{}/loki/api/v1/labels", other.address().port());
+        Mock::given(path("/loki/api/v1/labels"))
+            .respond_with(ResponseTemplate::new(302).insert_header("location", target.as_str()))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::builder().redirect(redirect_policy()).build().unwrap();
+        let mut p = profile(&server.uri());
+        p.auth = AuthKind::Bearer;
+        let client = LokiClient::new(http, &p, Some("tok".into())).unwrap();
+        let err = client.labels(0, 10).await.unwrap_err();
+        assert!(matches!(err, Error::Api { status: 302, .. }), "{err}");
+        assert!(other.received_requests().await.unwrap().is_empty());
     }
 
     #[tokio::test]
