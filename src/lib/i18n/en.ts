@@ -149,6 +149,9 @@ export const en = {
   "saved.none": "None yet. Use “Save filter” (⌘S) to save the current query with its time range.",
   "saved.history": "History",
   "saved.delete": "Delete",
+  "saved.clear": "Clear",
+  "saved.clearHistory": "Clear history",
+  "saved.clearHistoryHint": "Delete all queries from the history",
 
   // Connections dialog
   "conn.title": "Connections",
@@ -175,9 +178,13 @@ export const en = {
   "conn.noDatasources": "Grafana has no Loki datasource.",
   "conn.tenant": "Tenant (X-Scope-OrgID)",
   "conn.tenantPlaceholder": "optional, for multi-tenant Loki",
+  "conn.caCert": "Custom CA certificate",
+  "conn.caCertHint": "PEM certificate(s) of the CA that signed the server certificate, e.g. an internal company CA. Trusted for this connection in addition to the system certificates.",
+  "conn.caCertLoad": "Load from file…",
+  "conn.caCertClear": "Remove",
   "conn.insecure": "Don't verify the TLS certificate",
   "conn.plaintextWarning": "This address uses unencrypted HTTP: the password or token will be sent in plain text.",
-  "conn.insecureWarning": "Without certificate verification the connection can be intercepted. Use only for servers you trust.",
+  "conn.insecureWarning": "Without certificate verification the connection can be intercepted. Use only for servers you trust; for an internal CA, add its certificate above instead.",
   "conn.connected": "Connected. Labels in the last hour: {count}.",
   "conn.delete": "Delete",
   "conn.confirmDelete": "Really delete?",
@@ -199,6 +206,7 @@ export const en = {
   "error.invalid_url": "Invalid server address: {detail}",
   "error.secret_reentry": "The server address changed. Enter the password or token again.",
   "error.response_too_large": "The server response is too large.",
+  "error.invalid_ca_cert": "Invalid CA certificate: {detail}",
   "error.menu": "Menu error: {detail}",
 
   // Plurals: one/few/many/other per Intl.PluralRules

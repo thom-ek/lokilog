@@ -38,6 +38,7 @@ pub fn run() {
             commands::save_query,
             commands::delete_query,
             commands::list_history,
+            commands::clear_history,
             commands::system_locale,
             commands::set_menu_labels,
         ])

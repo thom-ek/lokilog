@@ -17,6 +17,8 @@ export interface Profile {
   username: string | null;
   tenant_id: string | null;
   tls_insecure: boolean;
+  /** Extra trusted CA certificates (PEM), on top of the system roots. */
+  ca_cert: string | null;
 }
 
 export interface Datasource {
@@ -65,6 +67,7 @@ export const api = {
     username: string | null;
     secret: string | null;
     tlsInsecure: boolean;
+    caCert: string | null;
     profileId: number | null;
   }) => invoke<Datasource[]>("grafana_datasources", args),
   listLabels: (profileId: number, startMs: number, endMs: number) =>
@@ -79,6 +82,7 @@ export const api = {
   saveQuery: (query: SavedQuery) => invoke<number>("save_query", { query }),
   deleteQuery: (id: number) => invoke<void>("delete_query", { id }),
   listHistory: () => invoke<HistoryItem[]>("list_history"),
+  clearHistory: () => invoke<void>("clear_history"),
 };
 
 /** Error shape serialized by the Rust backend (`error.rs`). */

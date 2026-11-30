@@ -30,6 +30,7 @@ url = "2.5.8"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "query", "http2", "charset", "system-proxy"] }
 keyring = { version = "3", features = ["apple-native", "windows-native"] }
 sys-locale = "0.3.2"
+zeroize = "1.9.1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

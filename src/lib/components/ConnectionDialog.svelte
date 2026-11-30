@@ -23,6 +23,7 @@
     username: null,
     tenant_id: null,
     tls_insecure: false,
+    ca_cert: null,
   });
 
   // The form edits a copy; the dialog opens on the active profile.
@@ -34,6 +35,8 @@
   let status = $state<{ ok: boolean; text: string } | null>(null);
   let busy = $state(false);
   let confirmDelete = $state(false);
+  let caOpen = $state(!!initial().ca_cert);
+  let caFileInput: HTMLInputElement;
 
   function select(p: Profile | null) {
     draft = p ? structuredClone($state.snapshot(p)) : blank();
@@ -41,6 +44,23 @@
     datasources = [];
     status = null;
     confirmDelete = false;
+    caOpen = !!draft.ca_cert;
+  }
+
+  /** Reads a PEM bundle, or a single DER certificate (common for .cer/.crt), as PEM text. */
+  async function loadCaFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = new TextDecoder().decode(bytes);
+    if (text.includes("-----BEGIN")) {
+      draft.ca_cert = text.trim();
+    } else {
+      const b64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+      draft.ca_cert = `-----BEGIN CERTIFICATE-----\n${b64.match(/.{1,64}/g)?.join("\n") ?? ""}\n-----END CERTIFICATE-----`;
+    }
   }
 
   /** Credentials would travel over unencrypted HTTP to a non-local host. */
@@ -64,6 +84,7 @@
         username: draft.username,
         secret: secret || null,
         tlsInsecure: draft.tls_insecure,
+        caCert: draft.ca_cert,
         profileId: draft.id,
       });
       if (!datasources.length) status = { ok: false, text: t("conn.noDatasources") };
@@ -177,6 +198,27 @@
         </label>
       {/if}
 
+      <details bind:open={caOpen}>
+        <summary>{t("conn.caCert")}{#if draft.ca_cert?.trim()} ✓{/if}</summary>
+        <label>
+          <textarea
+            bind:value={draft.ca_cert}
+            rows="4"
+            spellcheck="false"
+            aria-label={t("conn.caCert")}
+            placeholder={"-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"}
+          ></textarea>
+          <small>{t("conn.caCertHint")}</small>
+        </label>
+        <div class="inline">
+          <button type="button" onclick={() => caFileInput.click()}>{t("conn.caCertLoad")}</button>
+          {#if draft.ca_cert}
+            <button type="button" onclick={() => (draft.ca_cert = null)}>{t("conn.caCertClear")}</button>
+          {/if}
+        </div>
+        <input type="file" hidden accept=".pem,.crt,.cer,.der" bind:this={caFileInput} onchange={loadCaFile} />
+      </details>
+
       <label class="radio">
         <input type="checkbox" bind:checked={draft.tls_insecure} /> {t("conn.insecure")}
       </label>
@@ -277,6 +319,26 @@
   }
   label small {
     font-size: 11px;
+  }
+  details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+  }
+  details[open] summary {
+    margin-bottom: 6px;
+  }
+  summary {
+    cursor: pointer;
+  }
+  textarea {
+    font-family: var(--mono);
+    font-size: 11px;
+    resize: vertical;
+  }
+  details .inline {
+    margin-top: 6px;
   }
   .kind {
     display: flex;

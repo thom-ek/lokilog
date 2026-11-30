@@ -37,6 +37,8 @@ pub struct Profile {
     pub username: Option<String>,
     pub tenant_id: Option<String>,
     pub tls_insecure: bool,
+    /// Extra trusted CA certificates (PEM), on top of the system roots.
+    pub ca_cert: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,6 +77,8 @@ impl Store {
     fn init(conn: Connection) -> Result<Self> {
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
+            -- Deleted rows (history, queries) are overwritten in the file instead of lingering in free pages.
+            PRAGMA secure_delete = ON;
             CREATE TABLE IF NOT EXISTS profiles (
                 id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -84,7 +88,8 @@ impl Store {
                 auth TEXT NOT NULL,
                 username TEXT,
                 tenant_id TEXT,
-                tls_insecure INTEGER NOT NULL DEFAULT 0
+                tls_insecure INTEGER NOT NULL DEFAULT 0,
+                ca_cert TEXT
             );
             CREATE TABLE IF NOT EXISTS saved_queries (
                 id INTEGER PRIMARY KEY,
@@ -102,12 +107,13 @@ impl Store {
                 executed_at INTEGER NOT NULL DEFAULT (unixepoch())
             );",
         )?;
+        migrate(&conn)?;
         Ok(Self { conn })
     }
 
     pub fn profiles(&self) -> Result<Vec<Profile>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, kind, url, datasource_uid, auth, username, tenant_id, tls_insecure
+            "SELECT id, name, kind, url, datasource_uid, auth, username, tenant_id, tls_insecure, ca_cert
              FROM profiles ORDER BY name COLLATE NOCASE",
         )?;
         let rows = stmt.query_map([], profile_from_row)?;
@@ -117,7 +123,7 @@ impl Store {
     pub fn profile(&self, id: i64) -> Result<Profile> {
         self.conn
             .query_row(
-                "SELECT id, name, kind, url, datasource_uid, auth, username, tenant_id, tls_insecure
+                "SELECT id, name, kind, url, datasource_uid, auth, username, tenant_id, tls_insecure, ca_cert
                  FROM profiles WHERE id = ?1",
                 [id],
                 profile_from_row,
@@ -133,16 +139,16 @@ impl Store {
             Some(id) => {
                 self.conn.execute(
                     "UPDATE profiles SET name=?2, kind=?3, url=?4, datasource_uid=?5, auth=?6, username=?7,
-                     tenant_id=?8, tls_insecure=?9 WHERE id=?1",
-                    params![id, p.name, kind, p.url, p.datasource_uid, auth, p.username, p.tenant_id, p.tls_insecure],
+                     tenant_id=?8, tls_insecure=?9, ca_cert=?10 WHERE id=?1",
+                    params![id, p.name, kind, p.url, p.datasource_uid, auth, p.username, p.tenant_id, p.tls_insecure, p.ca_cert],
                 )?;
                 Ok(id)
             }
             None => {
                 self.conn.execute(
-                    "INSERT INTO profiles (name, kind, url, datasource_uid, auth, username, tenant_id, tls_insecure)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![p.name, kind, p.url, p.datasource_uid, auth, p.username, p.tenant_id, p.tls_insecure],
+                    "INSERT INTO profiles (name, kind, url, datasource_uid, auth, username, tenant_id, tls_insecure, ca_cert)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![p.name, kind, p.url, p.datasource_uid, auth, p.username, p.tenant_id, p.tls_insecure, p.ca_cert],
                 )?;
                 Ok(self.conn.last_insert_rowid())
             }
@@ -215,6 +221,26 @@ impl Store {
         let rows = stmt.query_map([], |r| Ok(HistoryItem { query: r.get(0)?, profile_id: r.get(1)?, executed_at: r.get(2)? }))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+
+    pub fn clear_history(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM history", [])?;
+        // Rebuilds the file so nothing of the history is left, e.g. in the freelist.
+        self.conn.execute_batch("VACUUM")?;
+        Ok(())
+    }
+}
+
+/// Upgrades databases created by older versions.
+fn migrate(conn: &Connection) -> Result<()> {
+    let has_column = |name: &str| -> rusqlite::Result<bool> {
+        conn.query_row("SELECT COUNT(*) FROM pragma_table_info('profiles') WHERE name = ?1", [name], |r| r.get::<_, i64>(0))
+            .map(|n| n > 0)
+    };
+    // Added in 0.1.2.
+    if !has_column("ca_cert")? {
+        conn.execute_batch("ALTER TABLE profiles ADD COLUMN ca_cert TEXT")?;
+    }
+    Ok(())
 }
 
 fn profile_from_row(r: &Row) -> rusqlite::Result<Profile> {
@@ -230,6 +256,7 @@ fn profile_from_row(r: &Row) -> rusqlite::Result<Profile> {
         username: r.get(6)?,
         tenant_id: r.get(7)?,
         tls_insecure: r.get(8)?,
+        ca_cert: r.get(9)?,
     })
 }
 
@@ -257,6 +284,7 @@ mod tests {
             username: None,
             tenant_id: None,
             tls_insecure: false,
+            ca_cert: None,
         }
     }
 
@@ -299,5 +327,37 @@ mod tests {
         store.add_history("a", None).unwrap();
         let h: Vec<_> = store.history().unwrap().into_iter().map(|h| h.query).collect();
         assert_eq!(h, ["a", "b"]);
+    }
+
+    #[test]
+    fn clear_history_removes_all() {
+        let store = Store::in_memory().unwrap();
+        store.add_history("a", None).unwrap();
+        store.add_history("b", None).unwrap();
+        store.clear_history().unwrap();
+        assert!(store.history().unwrap().is_empty());
+    }
+
+    #[test]
+    fn migrates_profiles_without_ca_cert() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE profiles (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL,
+                datasource_uid TEXT, auth TEXT NOT NULL, username TEXT, tenant_id TEXT,
+                tls_insecure INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO profiles (name, kind, url, auth, tls_insecure) VALUES ('old', 'direct', 'https://loki', 'none', 1);",
+        )
+        .unwrap();
+        let store = Store::init(conn).unwrap();
+        let p = &store.profiles().unwrap()[0];
+        assert_eq!(p.name, "old");
+        assert!(p.tls_insecure);
+        assert_eq!(p.ca_cert, None);
+        let mut p = p.clone();
+        p.ca_cert = Some("PEM".into());
+        store.save_profile(&p).unwrap();
+        assert_eq!(store.profile(p.id.unwrap()).unwrap().ca_cert.as_deref(), Some("PEM"));
     }
 }

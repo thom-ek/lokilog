@@ -1,0 +1,27 @@
+name: Audit
+
+on:
+  # New advisories are published without any change in this repo.
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit
+
+      # Fails on vulnerabilities; "unmaintained"/"unsound" advisories are reported as warnings.
+      - name: cargo audit
+        working-directory: src-tauri
+        run: cargo audit

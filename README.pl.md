@@ -9,8 +9,8 @@ Desktopowa przeglądarka logów z Grafana Loki dla macOS i Windows (Tauri 2 + Ru
 - **Kreator zapytań** dla osób, które nie znają LogQL, oraz edytor LogQL z podpowiedziami etykiet i wartości. Przełączanie między nimi w obie strony.
 - **Histogram** liczby logów; zaznaczenie myszą zawęża zakres czasu.
 - **Zakresy czasu**: presety (5 min … 7 dni, dzisiaj, wczoraj) i zakres bezwzględny.
-- **Zapisane filtry** (zapytanie + zakres + połączenie) i historia zapytań.
-- **Połączenia**: bezpośrednio do Loki (bez auth / Basic / Bearer, `X-Scope-OrgID`) albo przez Grafanę (proxy źródła danych, token konta serwisowego lub login). Hasła i tokeny są w pęku kluczy macOS / Menedżerze poświadczeń Windows.
+- **Zapisane filtry** (zapytanie + zakres + połączenie) i historia zapytań (z możliwością wyczyszczenia).
+- **Połączenia**: bezpośrednio do Loki (bez auth / Basic / Bearer, `X-Scope-OrgID`) albo przez Grafanę (proxy źródła danych, token konta serwisowego lub login). Hasła i tokeny są w pęku kluczy macOS / Menedżerze poświadczeń Windows. Dla serwerów podpisanych wewnętrznym CA dodaj do połączenia certyfikat tego CA (PEM) zamiast wyłączać weryfikację TLS.
 - **Języki interfejsu**: angielski i polski. Domyślnie aplikacja używa języka systemu operacyjnego (dla innego niż polski — angielskiego); można to zmienić w Ustawieniach.
 
 ## Instalacja
@@ -68,6 +68,7 @@ npm test                                   # builder/parser LogQL, parsowanie p�
 npm run check                              # svelte-check (sprawdza też kompletność tłumaczeń)
 cd src-tauri && cargo test                 # klient Loki (mock), magazyn
 cd src-tauri && cargo test -- --ignored    # test integracyjny z dev/docker-compose.yml
+cd src-tauri && cargo audit                # zgłoszenia RustSec (brew install cargo-audit)
 ```
 
 ## Budowanie

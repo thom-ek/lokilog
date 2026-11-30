@@ -10,10 +10,12 @@
     onLoad: (q: SavedQuery) => void;
     onLoadHistory: (h: HistoryItem) => void;
     onDelete: (q: SavedQuery) => void;
+    onClearHistory: () => void;
   }
-  let { saved, history, profiles, onLoad, onLoadHistory, onDelete }: Props = $props();
+  let { saved, history, profiles, onLoad, onLoadHistory, onDelete, onClearHistory }: Props = $props();
 
   let confirmId = $state<number | null>(null);
+  let confirmClear = $state(false);
   let filter = $state("");
 
   const profileName = (id: number | null) => profiles.find((p) => p.id === id)?.name;
@@ -45,7 +47,17 @@
     </div>
   {/each}
 
-  <h4>{t("saved.history")}</h4>
+  <div class="heading">
+    <h4>{t("saved.history")}</h4>
+    {#if history.length}
+      {#if confirmClear}
+        <button class="danger small" onclick={() => (onClearHistory(), (confirmClear = false))}>{t("saved.clearHistory")}</button>
+        <button class="small" onclick={() => (confirmClear = false)}>{t("app.cancel")}</button>
+      {:else}
+        <button class="small" title={t("saved.clearHistoryHint")} onclick={() => (confirmClear = true)}>{t("saved.clear")}</button>
+      {/if}
+    {/if}
+  </div>
   {#each shownHistory as h}
     <button class="history" onclick={() => onLoadHistory(h)} title={h.query}>
       <code>{h.query}</code>
@@ -59,6 +71,14 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .heading {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .heading h4 {
+    flex: 1;
   }
   h4 {
     margin: 10px 0 4px;

@@ -30,6 +30,8 @@ pub enum Error {
     SecretReentry,
     #[error("the server response is too large")]
     ResponseTooLarge,
+    #[error("invalid CA certificate: {0}")]
+    InvalidCaCert(String),
     #[error("menu error: {0}")]
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // the app menu is macOS-only
     Menu(String),
@@ -51,13 +53,16 @@ impl Error {
             Error::InvalidUrl(_) => "invalid_url",
             Error::SecretReentry => "secret_reentry",
             Error::ResponseTooLarge => "response_too_large",
+            Error::InvalidCaCert(_) => "invalid_ca_cert",
             Error::Menu(_) => "menu",
         }
     }
 
     fn detail(&self) -> Option<String> {
         match self {
-            Error::Http(s) | Error::InvalidJson(s) | Error::MetricQuery(s) | Error::Menu(s) | Error::InvalidUrl(s) => Some(s.clone()),
+            Error::Http(s) | Error::InvalidJson(s) | Error::MetricQuery(s) | Error::Menu(s) | Error::InvalidUrl(s) | Error::InvalidCaCert(s) => {
+                Some(s.clone())
+            }
             Error::Api { body, .. } => Some(body.clone()),
             Error::Db(e) => Some(e.to_string()),
             Error::Keyring(e) => Some(e.to_string()),

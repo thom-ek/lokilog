@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{Error, Result};
+use crate::secrets::Secret;
 use crate::store::{AuthKind, ConnectionKind, Profile};
 
 /// Loki's default `max_entries_limit_per_query`.
@@ -16,6 +17,21 @@ const PAGE_SIZE: usize = 5000;
 const MAX_RESPONSE_BYTES: usize = 256 * 1024 * 1024;
 
 const MAX_REDIRECTS: usize = 5;
+
+/// Upper bound for a profile's CA bundle; real ones are a few KB.
+const MAX_CA_CERT_BYTES: usize = 1024 * 1024;
+
+/// Parses a PEM bundle of CA certificates trusted for a profile in addition to the system roots.
+pub fn parse_ca_cert(pem: &str) -> Result<Vec<reqwest::Certificate>> {
+    if pem.len() > MAX_CA_CERT_BYTES {
+        return Err(Error::InvalidCaCert("the file is too large".into()));
+    }
+    let certs = reqwest::Certificate::from_pem_bundle(pem.as_bytes()).map_err(|e| Error::InvalidCaCert(e.to_string()))?;
+    if certs.is_empty() {
+        return Err(Error::InvalidCaCert("no PEM certificate (-----BEGIN CERTIFICATE-----) found".into()));
+    }
+    Ok(certs)
+}
 
 /// Parses a profile URL. Only http(s) is accepted, and credentials embedded in the URL are
 /// rejected: they would end up in SQLite and in error messages instead of the keychain.
@@ -113,12 +129,12 @@ pub struct LokiClient {
 #[derive(Clone)]
 enum Auth {
     None,
-    Basic { username: String, password: String },
-    Bearer(String),
+    Basic { username: String, password: Secret },
+    Bearer(Secret),
 }
 
 impl LokiClient {
-    pub fn new(http: reqwest::Client, profile: &Profile, secret: Option<String>) -> Result<Self> {
+    pub fn new(http: reqwest::Client, profile: &Profile, secret: Option<Secret>) -> Result<Self> {
         parse_base_url(&profile.url)?;
         let url = profile.url.trim().trim_end_matches('/');
         let base = match profile.kind {
@@ -277,7 +293,7 @@ pub async fn grafana_datasources(
     url: &str,
     auth: AuthKind,
     username: Option<String>,
-    secret: Option<String>,
+    secret: Option<Secret>,
 ) -> Result<Vec<Datasource>> {
     parse_base_url(url)?;
     let req = http.get(format!("{}/api/datasources", url.trim().trim_end_matches('/')));
@@ -293,7 +309,7 @@ pub async fn grafana_datasources(
         .collect())
 }
 
-fn make_auth(kind: AuthKind, username: Option<String>, secret: Option<String>) -> Auth {
+fn make_auth(kind: AuthKind, username: Option<String>, secret: Option<Secret>) -> Auth {
     match kind {
         AuthKind::None => Auth::None,
         AuthKind::Basic => Auth::Basic { username: username.unwrap_or_default(), password: secret.unwrap_or_default() },
@@ -304,8 +320,8 @@ fn make_auth(kind: AuthKind, username: Option<String>, secret: Option<String>) -
 fn apply_auth(req: reqwest::RequestBuilder, auth: &Auth) -> reqwest::RequestBuilder {
     match auth {
         Auth::None => req,
-        Auth::Basic { username, password } => req.basic_auth(username, Some(password)),
-        Auth::Bearer(token) => req.bearer_auth(token),
+        Auth::Basic { username, password } => req.basic_auth(username, Some(password.as_str())),
+        Auth::Bearer(token) => req.bearer_auth(token.as_str()),
     }
 }
 
@@ -394,7 +410,41 @@ mod tests {
             username: None,
             tenant_id: Some("tenant-a".into()),
             tls_insecure: false,
+            ca_cert: None,
         }
+    }
+
+    fn secret(s: &str) -> Option<Secret> {
+        Some(Secret::new(s.to_string()))
+    }
+
+    /// Self-signed test CA (public certificate only; the key was discarded).
+    const TEST_CA: &str = "-----BEGIN CERTIFICATE-----
+MIIBajCCARCgAwIBAgIURmrI91M8EKurHfsGP8zZEtsnUIwwCgYIKoZIzj0EAwIw
+GjEYMBYGA1UEAwwPTG9raUxvZyB0ZXN0IENBMCAXDTI2MTEzMDAwMDgyN1oYDzIx
+MjYxMTA2MDAwODI3WjAaMRgwFgYDVQQDDA9Mb2tpTG9nIHRlc3QgQ0EwWTATBgcq
+hkjOPQIBBggqhkjOPQMBBwNCAASd4bPH82TgAlvpAct2ef5IQTTOxKi9gpC5LNrg
+VPc8162naGgiUAJLQFPSmCTZ4GkaxnabBJDZOmK96PIyqnAHozIwMDAdBgNVHQ4E
+FgQU90/x6tUTNR9Cmi2mlwOCfcc7MBIwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjO
+PQQDAgNIADBFAiBn6L/hLndoBoNJHTrRveuTkHTx2b1cpXNNdWe4ltS0eAIhAImb
+/ELZA1lWc7Q5gscpz5SIBbow5IZEGGA9TeEvVxMo
+-----END CERTIFICATE-----
+";
+
+    #[test]
+    fn parses_ca_bundle() {
+        assert_eq!(parse_ca_cert(TEST_CA).unwrap().len(), 1);
+        assert_eq!(parse_ca_cert(&format!("{TEST_CA}\n{TEST_CA}")).unwrap().len(), 2);
+        // The platform verifier accepts it as an extra root.
+        reqwest::Client::builder().tls_certs_merge(parse_ca_cert(TEST_CA).unwrap()).build().unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_ca() {
+        for bad in ["", "not a certificate", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"] {
+            assert!(matches!(parse_ca_cert(bad), Err(Error::InvalidCaCert(_))), "{bad:?}");
+        }
+        assert!(matches!(parse_ca_cert(&"x".repeat(MAX_CA_CERT_BYTES + 1)), Err(Error::InvalidCaCert(_))));
     }
 
     fn streams_body(values: &[(i128, &str)]) -> Value {
@@ -515,7 +565,7 @@ mod tests {
         let http = reqwest::Client::builder().redirect(redirect_policy()).build().unwrap();
         let mut p = profile(&server.uri());
         p.auth = AuthKind::Bearer;
-        let client = LokiClient::new(http, &p, Some("tok".into())).unwrap();
+        let client = LokiClient::new(http, &p, secret("tok")).unwrap();
         let err = client.labels(0, 10).await.unwrap_err();
         assert!(matches!(err, Error::Api { status: 302, .. }), "{err}");
         assert!(other.received_requests().await.unwrap().is_empty());
@@ -536,7 +586,7 @@ mod tests {
         p.datasource_uid = Some("abc".into());
         p.auth = AuthKind::Bearer;
         p.tenant_id = None;
-        let client = LokiClient::new(reqwest::Client::new(), &p, Some("tok".into())).unwrap();
+        let client = LokiClient::new(reqwest::Client::new(), &p, secret("tok")).unwrap();
         assert_eq!(client.labels(0, 1).await.unwrap(), ["app", "job"]);
     }
 
@@ -554,7 +604,7 @@ mod tests {
         grafana_profile.auth = AuthKind::Basic;
         grafana_profile.username = Some("admin".into());
         grafana_profile.tenant_id = None;
-        let grafana = LokiClient::new(reqwest::Client::new(), &grafana_profile, Some("admin".into())).unwrap();
+        let grafana = LokiClient::new(reqwest::Client::new(), &grafana_profile, secret("admin")).unwrap();
 
         for client in [&direct, &grafana] {
             assert!(client.labels(now - two_hours, now).await.unwrap().contains(&"app".to_string()));
@@ -579,7 +629,7 @@ mod tests {
             assert!(volume.iter().map(|p| p.1).sum::<f64>() > 0.0);
         }
 
-        let ds = grafana_datasources(&reqwest::Client::new(), "http://localhost:3000", AuthKind::Basic, Some("admin".into()), Some("admin".into()))
+        let ds = grafana_datasources(&reqwest::Client::new(), "http://localhost:3000", AuthKind::Basic, Some("admin".into()), secret("admin"))
             .await
             .unwrap();
         assert_eq!(ds.iter().map(|d| d.uid.as_str()).collect::<Vec<_>>(), ["loki"]);

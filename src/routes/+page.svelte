@@ -319,6 +319,15 @@
     saved = await api.listSavedQueries();
   }
 
+  async function clearHistory() {
+    try {
+      await api.clearHistory();
+    } catch (e) {
+      error = errorMessage(e);
+    }
+    history = await api.listHistory();
+  }
+
   async function onProfileSaved(id: number) {
     profiles = await api.listProfiles();
     profileId = id;
@@ -442,6 +451,7 @@
             onLoad={loadSaved}
             onLoadHistory={loadHistory}
             onDelete={deleteSaved}
+            onClearHistory={clearHistory}
           />
         {/if}
       </div>

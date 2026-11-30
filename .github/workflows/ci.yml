@@ -53,6 +53,9 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+  audit:
+    uses: ./.github/workflows/audit.yml
+
   secrets:
     name: Secret scan
     # Not needed when called from release.yml for a tag (the commits were scanned on main).
