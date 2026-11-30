@@ -1,0 +1,24 @@
+# PR titles become squash-merge commit subjects, which become release notes (scripts/release-notes.sh).
+# Requires Conventional Commits: `type(scope)!: description`.
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  check:
+    name: Conventional Commits title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|perf|docs|deps|refactor|test|ci|build|chore|style|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          if [[ ! "$TITLE" =~ $re ]]; then
+            echo "::error::PR title must follow Conventional Commits, e.g. 'feat: add live update' or 'fix(table): keep scroll position'. Got: $TITLE"
+            exit 1
+          fi

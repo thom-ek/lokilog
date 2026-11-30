@@ -5,7 +5,7 @@
 Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a `vX.Y.Z` tag is pushed:
 
 1. checks that the tag matches the version in `package.json` and `src-tauri/Cargo.toml`, runs the tests;
-2. creates a draft GitHub release with generated notes;
+2. creates a draft GitHub release; the notes are built from the commits since the previous tag (`scripts/release-notes.sh`);
 3. builds a universal (Apple Silicon + Intel) macOS `.dmg`, signed with Developer ID and notarized;
 4. publishes the release;
 5. updates the cask in [`thom-ek/homebrew-tap`](https://github.com/thom-ek/homebrew-tap).
@@ -23,6 +23,24 @@ environment.
 scripts/release.sh 0.2.0      # bumps package.json + Cargo.toml (+ lock files), commits, tags v0.2.0
 git push --follow-tags
 ```
+
+The release notes list the commits since the previous tag (a stable release is compared with the
+previous stable one), grouped by their [Conventional Commits](https://www.conventionalcommits.org) type:
+
+| Subject | Section |
+| --- | --- |
+| `feat!: …`, `fix(x)!: …` or a `BREAKING CHANGE:` footer | ⚠️ Breaking changes |
+| `feat: …` / `fix: …` / `perf: …` / `docs: …` | Features / Fixes / Performance / Documentation |
+| `chore(deps): …`, `deps: …`, anything from Dependabot | Dependencies |
+| `refactor` `test` `ci` `build` `chore` `style` `revert` | Maintenance |
+| no type | Other changes |
+
+A scope (`fix(table): …`) is shown in bold. Version-bump and merge commits are left out.
+So write commit subjects as you want them to read in the changelog. PR titles are checked by
+`.github/workflows/pr-title.yml` (they become the commit subject on squash merge), and Dependabot
+uses `chore(deps):`.
+`release.sh` prints a preview; `scripts/release-notes.sh vX.Y.Z` regenerates it for any tag.
+To change the notes of a published release, edit it on GitHub.
 
 Dry run (build, sign, notarize, upload as workflow artifacts — no release): *Actions → Release → Run workflow*.
 

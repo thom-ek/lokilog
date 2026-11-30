@@ -5,7 +5,7 @@
 Wydania buduje GitHub Actions (`.github/workflows/release.yml`) po wypchnięciu tagu `vX.Y.Z`:
 
 1. sprawdza, czy tag zgadza się z wersją w `package.json` i `src-tauri/Cargo.toml`, uruchamia testy;
-2. tworzy szkic wydania na GitHubie z wygenerowanymi notatkami;
+2. tworzy szkic wydania na GitHubie; notatki powstają z commitów od poprzedniego tagu (`scripts/release-notes.sh`);
 3. buduje uniwersalny (Apple Silicon + Intel) `.dmg` dla macOS, podpisany Developer ID i notaryzowany;
 4. publikuje wydanie;
 5. aktualizuje cask w [`thom-ek/homebrew-tap`](https://github.com/thom-ek/homebrew-tap).
@@ -23,6 +23,24 @@ w `.env.local` (ignorowany przez git, patrz `.env.example`); w CI wszystko pocho
 scripts/release.sh 0.2.0      # podbija package.json + Cargo.toml (+ pliki lock), commit, tag v0.2.0
 git push --follow-tags
 ```
+
+Notatki wydania to lista commitów od poprzedniego tagu (wydanie stabilne porównywane jest
+z poprzednim stabilnym), pogrupowana według typu z [Conventional Commits](https://www.conventionalcommits.org):
+
+| Tytuł | Sekcja |
+| --- | --- |
+| `feat!: …`, `fix(x)!: …` albo stopka `BREAKING CHANGE:` | ⚠️ Breaking changes |
+| `feat: …` / `fix: …` / `perf: …` / `docs: …` | Features / Fixes / Performance / Documentation |
+| `chore(deps): …`, `deps: …`, wszystko od Dependabota | Dependencies |
+| `refactor` `test` `ci` `build` `chore` `style` `revert` | Maintenance |
+| bez typu | Other changes |
+
+Zakres (`fix(table): …`) jest pogrubiony. Commity podbijające wersję i merge są pomijane.
+Tytuły commitów pisz więc tak, jak mają wyglądać w changelogu. Tytuły PR-ów sprawdza
+`.github/workflows/pr-title.yml` (przy squash merge stają się tytułem commita), a Dependabot
+używa `chore(deps):`.
+`release.sh` pokazuje podgląd; `scripts/release-notes.sh vX.Y.Z` generuje go dla dowolnego tagu.
+Notatki opublikowanego wydania można poprawić na GitHubie.
 
 Próba na sucho (build, podpis, notaryzacja, artefakty workflow — bez wydania): *Actions → Release → Run workflow*.
 

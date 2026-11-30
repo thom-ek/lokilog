@@ -61,14 +61,20 @@ jobs:
     outputs:
       id: ${{ steps.create.outputs.id }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # release notes need the history and the previous tag
       - id: create
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.verify.outputs.prerelease }}
         run: |
+          # Notes come from the commits since the previous tag (most changes land on main without a PR).
+          scripts/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST \
             -f tag_name="$TAG" -f name="LokiLog $TAG" \
-            -F draft=true -F prerelease="$PRERELEASE" -F generate_release_notes=true \
+            -F draft=true -F prerelease="$PRERELEASE" -F body=@"$RUNNER_TEMP/notes.md" \
             --jq .id)
           echo "id=$id" >> "$GITHUB_OUTPUT"
 

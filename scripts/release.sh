@@ -29,4 +29,8 @@ perl -0pi -e "s/^version = \"[^\"]*\"/version = \"$version\"/m" src-tauri/Cargo.
 git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
 git commit -m "Release v$version"
 git tag -a "v$version" -m "v$version"
-echo "Tagged v$version. Push with: git push --follow-tags"
+echo "Tagged v$version. Release notes preview:"
+echo
+scripts/release-notes.sh "v$version" | sed 's/^/  /'
+echo
+echo "Push with: git push --follow-tags"
